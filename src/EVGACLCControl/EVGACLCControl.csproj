@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Cooler.ico</ApplicationIcon>
+    <AssemblyTitle>EVGA CLC Control</AssemblyTitle>
+    <Product>EVGA CLC Control</Product>
+    <Version>1.1.1</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EVGACLCControl.Core/EVGACLCControl.Core.csproj" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Win32.SystemEvents" Version="9.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Update="Assets\Cooler.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- WindowsAppSDK#6720: the unpackaged publish pipeline omits the app's compiled XAML and resource index. -->
+  <Target Name="PublishAppXamlResources" AfterTargets="Publish" Condition="'$(WindowsPackageType)' == 'None'">
+    <ItemGroup>
+      <AppXamlResources Include="$(TargetDir)**\*.xbf" Exclude="$(PublishDir)**;$(TargetDir)publish\**" />
+    </ItemGroup>
+    <Copy SourceFiles="$(ProjectPriFullPath)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AppXamlResources)"
+          DestinationFiles="@(AppXamlResources->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

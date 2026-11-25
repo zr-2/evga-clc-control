@@ -1,0 +1,55 @@
+<Window
+    x:Class="EVGACLCControl.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="EVGA CLC Control">
+    <Window.SystemBackdrop>
+        <MicaBackdrop Kind="BaseAlt" />
+    </Window.SystemBackdrop>
+    <Grid x:Name="Root" Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TitleBar x:Name="WindowTitleBar" Title="EVGA CLC Control" IsPaneToggleButtonVisible="True"
+            PaneToggleRequested="OnPaneToggleRequested">
+            <TitleBar.IconSource>
+                <ImageIconSource ImageSource="ms-appx:///Assets/Cooler.ico" />
+            </TitleBar.IconSource>
+            <TitleBar.Content>
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1" CornerRadius="12" Padding="9,3" HorizontalAlignment="Right" Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                            Visibility="{x:Bind ViewModel.Connected, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind ViewModel.ConnectionText, Mode=OneWay}" VerticalAlignment="Center"
+                            Style="{StaticResource CaptionTextBlockStyle}" />
+                    </StackPanel>
+                </Border>
+            </TitleBar.Content>
+        </TitleBar>
+        <NavigationView x:Name="Navigation" Grid.Row="1" Background="Transparent"
+            IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
+            OpenPaneLength="205" ExpandedModeThresholdWidth="970" SelectionChanged="OnNavigationChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="DashboardItem" Content="Dashboard" Tag="dashboard">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9D9;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Fan &amp; Pump Curves" Tag="cooling">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE9E9;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="RGB Lighting" Tag="lighting">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE790;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Profiles &amp; Alerts" Tag="profiles">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8FD;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </NavigationView>
+        <InfoBar Grid.Row="2" Margin="16,0,16,10" Title="EVGA CLC Control" Message="{x:Bind ViewModel.Notice, Mode=OneWay}"
+            IsOpen="{x:Bind ViewModel.ShowNotice, Mode=TwoWay}" Severity="{x:Bind NoticeSeverity(ViewModel.NoticeIsError), Mode=OneWay}" />
+    </Grid>
+</Window>

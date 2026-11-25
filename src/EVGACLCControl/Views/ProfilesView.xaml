@@ -1,0 +1,55 @@
+<UserControl
+    x:Class="EVGACLCControl.Views.ProfilesView"
+    IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Padding="24,14,24,24" Spacing="16" MaxWidth="1200">
+            <TextBlock Text="Profiles &amp; Alerts" Style="{StaticResource PageTitleStyle}" />
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Profiles" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Text="{x:Bind ActiveProfileCaption(ViewModel.ActiveProfileName), Mode=OneWay}"
+                        Style="{StaticResource SecondaryTextStyle}" />
+                    <ComboBox Header="Saved profile" MinWidth="230"
+                        ItemsSource="{x:Bind ViewModel.Profiles, Mode=OneWay}" DisplayMemberPath="Name"
+                        SelectedItem="{x:Bind ViewModel.SelectedProfile, Mode=TwoWay}">
+                        <ComboBox.ContextFlyout>
+                            <MenuFlyout>
+                                <MenuFlyout.SystemBackdrop><DesktopAcrylicBackdrop /></MenuFlyout.SystemBackdrop>
+                                <MenuFlyoutItem Text="Activate profile" Command="{x:Bind ViewModel.ActivateSelectedProfileCommand}" />
+                                <MenuFlyoutItem Text="Delete profile…" Click="OnDelete" />
+                            </MenuFlyout>
+                        </ComboBox.ContextFlyout>
+                    </ComboBox>
+                    <TextBox Header="Profile name" Text="{x:Bind ViewModel.ProfileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        MaxLength="48" MinWidth="230" MaxWidth="410" HorizontalAlignment="Left" />
+                    <TextBlock Text="Save as new captures the current cooling and lighting editor values."
+                        Style="{StaticResource CaptionStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Button Content="Activate" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ActivateSelectedProfileCommand}" />
+                        <Button Content="Save as new" Command="{x:Bind ViewModel.NewProfileCommand}" />
+                        <Button Content="Rename" Command="{x:Bind ViewModel.RenameProfileCommand}" />
+                        <Button Content="Delete" Click="OnDelete" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Thermal alerts" Style="{StaticResource SectionTitleStyle}" />
+                    <NumberBox Header="{x:Bind ViewModel.WarningTemperatureHeader, Mode=OneWay}"
+                        Maximum="{x:Bind ViewModel.MaximumWarningTemperature, Mode=OneWay}"
+                        Minimum="{x:Bind ViewModel.MinimumWarningTemperature, Mode=OneWay}"
+                        SmallChange="{x:Bind ViewModel.TemperatureStep, Mode=OneWay}"
+                        Value="{x:Bind ViewModel.WarningTemperature, Mode=TwoWay}" SpinButtonPlacementMode="Compact"
+                        HorizontalAlignment="Left" Width="215" />
+                    <ToggleSwitch Header="Show a Windows notification" IsOn="{x:Bind ViewModel.ThermalNotifications, Mode=TwoWay}" />
+                    <ToggleSwitch Header="Enable K-Boost at the warning threshold" IsOn="{x:Bind ViewModel.AutoBoost, Mode=TwoWay}" />
+                    <TextBlock Text="{x:Bind ViewModel.HysteresisText, Mode=OneWay}"
+                        Style="{StaticResource CaptionStyle}" />
+                    <Button Content="Apply alerts" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ApplyAlertsCommand}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

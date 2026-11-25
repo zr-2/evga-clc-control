@@ -1,0 +1,16 @@
+<UserControl
+    x:Class="EVGACLCControl.Controls.ColorField"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:automation="using:Microsoft.UI.Xaml.Automation">
+    <Button HorizontalAlignment="Left" VerticalAlignment="Bottom" Click="OnEditColor"
+        automation:AutomationProperties.Name="{x:Bind Label, Mode=OneWay}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Border Width="16" Height="16" CornerRadius="4" BorderThickness="1"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                <Border.Background><SolidColorBrush Color="{x:Bind Color, Mode=OneWay}" /></Border.Background>
+            </Border>
+            <TextBlock Text="{x:Bind Label, Mode=OneWay}" />
+        </StackPanel>
+    </Button>
+</UserControl>
