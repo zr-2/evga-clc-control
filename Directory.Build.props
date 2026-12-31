@@ -1,0 +1,7 @@
+<Project>
+  <!-- Portable PDBs and PE debug records can contain absolute paths from the build PC. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+</Project>

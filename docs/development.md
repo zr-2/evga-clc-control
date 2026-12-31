@@ -18,6 +18,14 @@ Build the full solution on Windows 11 x64 with the .NET 8 SDK. The desktop proje
 dotnet build .\EVGACLCControl.sln -c Release -p:Platform=x64
 ```
 
+To create a single downloadable executable, use the `Standalone` publish profile. It bundles the .NET runtime, Windows App SDK runtime, and compiled WinUI resources. The runtime extracts these files during launch.
+
+```powershell
+dotnet publish .\src\EVGACLCControl\EVGACLCControl.csproj -c Release -p:Platform=x64 -p:PublishProfile=Standalone -o .\artifacts\standalone
+```
+
+Release builds omit debug symbols and the associated local build paths. A trusted Windows code-signing certificate lets Smart App Control verify the publisher. [Microsoft Smart App Control signing guidance](https://learn.microsoft.com/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control)
+
 The automated checks run on either Windows or Linux.
 
 ```shell

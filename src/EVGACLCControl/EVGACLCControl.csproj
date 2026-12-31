@@ -29,14 +29,17 @@
   <ItemGroup>
     <Content Update="Assets\Cooler.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- WindowsAppSDK#6720: the unpackaged publish pipeline omits the app's compiled XAML and resource index. -->
-  <Target Name="PublishAppXamlResources" AfterTargets="Publish" Condition="'$(WindowsPackageType)' == 'None'">
+  <!-- Include WinUI resources in the publish list so folder and single-file publishes use the same files. -->
+  <Target Name="PublishAppXamlResources" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(WindowsPackageType)' == 'None'">
     <ItemGroup>
-      <AppXamlResources Include="$(TargetDir)**\*.xbf" Exclude="$(PublishDir)**;$(TargetDir)publish\**" />
+      <AppXamlResources Include="$(TargetDir)**\*.xbf"
+                        Exclude="$(PublishDir)**;$(TargetDir)publish\**;@(ResolvedFileToPublish)" />
+      <ResolvedFileToPublish Include="@(AppXamlResources)"
+                             RelativePath="%(AppXamlResources.RecursiveDir)%(AppXamlResources.Filename)%(AppXamlResources.Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(ProjectPriFullPath)" Exclude="@(ResolvedFileToPublish)"
+                             RelativePath="$(TargetName).pri" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
-    <Copy SourceFiles="$(ProjectPriFullPath)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(AppXamlResources)"
-          DestinationFiles="@(AppXamlResources->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
-          SkipUnchangedFiles="true" />
   </Target>
 </Project>
