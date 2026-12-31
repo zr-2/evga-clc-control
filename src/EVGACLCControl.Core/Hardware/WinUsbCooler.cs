@@ -19,6 +19,7 @@ public sealed class WinUsbCooler : ICoolerDeviceService
 {
     private const string HardwareId = "VID_2433&PID_B200";
     private const string RegistryPath = @"SYSTEM\CurrentControlSet\Enum\USB\" + HardwareId;
+    private const int MaximumTelemetryAttempts = 3;
     private static readonly Guid UsbDeviceInterface = new("A5DCBF10-6530-11D2-901F-00C04FB951ED");
 
     private readonly SafeFileHandle file;
@@ -171,12 +172,13 @@ public sealed class WinUsbCooler : ICoolerDeviceService
             throw new Win32Exception(13, "The USB descriptor does not match VID 2433 and PID B200.");
 
         Require(Native.WinUsb_QueryInterfaceSettings(usb, 0, out var settings), "Reading the USB interface descriptor");
+        const int bulkPipe = 2;
         bool hasRead = false;
         bool hasWrite = false;
         for (byte index = 0; index < settings.EndpointCount; index++)
         {
             Require(Native.WinUsb_QueryPipe(usb, 0, index, out var pipe), "Reading a USB endpoint descriptor");
-            if (pipe.Type != 2)
+            if (pipe.Type != bulkPipe)
                 continue;
             hasRead |= pipe.Id == Asetek690LcProtocol.ReadEndpoint;
             hasWrite |= pipe.Id == Asetek690LcProtocol.WriteEndpoint;
@@ -199,9 +201,10 @@ public sealed class WinUsbCooler : ICoolerDeviceService
         {
             try
             {
-                return Asetek690LcProtocol.ParseStatus(Exchange(Asetek690LcProtocol.StatusRequest()), DateTimeOffset.Now);
+                var reply = Exchange(Asetek690LcProtocol.StatusRequest());
+                return Asetek690LcProtocol.ParseStatus(reply, DateTimeOffset.Now);
             }
-            catch (InvalidDataException) when (attempt < 2) { }
+            catch (InvalidDataException) when (attempt + 1 < MaximumTelemetryAttempts) { }
         }
     }
 

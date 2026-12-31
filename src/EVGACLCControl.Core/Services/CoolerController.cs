@@ -8,11 +8,16 @@ namespace EVGACLCControl.Core.Services;
 
 public sealed class CoolerController : IAsyncDisposable
 {
+    private static readonly TimeSpan TelemetryInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(3);
+    private const int ThermalHysteresisCelsius = 2;
+
     private sealed record Target(CoolerProfile Profile, AppSettings Settings, bool ManualBoost);
     private sealed record AppliedLighting(LightingSettings Settings, int Threshold, Rgb? ReactiveColor);
 
     private readonly ICoolerDeviceFactory factory;
     private readonly CancellationTokenSource stopping = new();
+    // A pending signal is enough. The worker reads the latest target and poll counter each time it wakes.
     private readonly Channel<bool> changes = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
     {
         SingleReader = true,
@@ -20,7 +25,7 @@ public sealed class CoolerController : IAsyncDisposable
     });
     private readonly Task worker;
     private Target? target;
-    private long tick;
+    private long pollCounter;
     private int reconnectVersion;
 
     public event Action<ControllerState>? StateChanged;
@@ -46,12 +51,12 @@ public sealed class CoolerController : IAsyncDisposable
 
     private void Signal() => changes.Writer.TryWrite(true);
 
-    private async Task TickAsync(CancellationToken cancellationToken)
+    private async Task SchedulePollsAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        using var timer = new PeriodicTimer(TelemetryInterval);
         while (await timer.WaitForNextTickAsync(cancellationToken))
         {
-            Interlocked.Increment(ref tick);
+            Interlocked.Increment(ref pollCounter);
             Signal();
         }
     }
@@ -59,14 +64,14 @@ public sealed class CoolerController : IAsyncDisposable
     private async Task RunAsync()
     {
         var cancellationToken = stopping.Token;
-        Task timer = TickAsync(cancellationToken);
+        Task polling = SchedulePollsAsync(cancellationToken);
         ICoolerDeviceService? device = null;
         bool? simulated = null;
         bool thermalWarning = false;
         bool pendingThermalNotification = false;
         int currentReconnect = -1;
-        long lastTick = -1;
-        long? failedAt = null;
+        long lastPoll = -1;
+        long? lastFailureTimestamp = null;
         CoolerTelemetry? telemetry = null;
         (CoolingSettings Settings, bool Boost)? appliedCooling = null;
         AppliedLighting? appliedLighting = null;
@@ -97,7 +102,7 @@ public sealed class CoolerController : IAsyncDisposable
                 if (Volatile.Read(ref target) is not { } current)
                     continue;
 
-                long currentTick = Volatile.Read(ref tick);
+                long requestedPoll = Volatile.Read(ref pollCounter);
                 int requestedReconnect = Volatile.Read(ref reconnectVersion);
                 if (simulated != current.Settings.UseSimulator || requestedReconnect != currentReconnect)
                 {
@@ -109,12 +114,12 @@ public sealed class CoolerController : IAsyncDisposable
                     simulated = current.Settings.UseSimulator;
                     currentReconnect = requestedReconnect;
                     Disconnect();
-                    failedAt = null;
+                    lastFailureTimestamp = null;
                     Publish(ControllerState.Offline(simulated.Value, current.ManualBoost, "Connecting…"));
                 }
 
-                if (device is null && failedAt is { } previousFailure
-                    && Stopwatch.GetElapsedTime(previousFailure) < TimeSpan.FromSeconds(3))
+                if (device is null && lastFailureTimestamp is { } previousFailure
+                    && Stopwatch.GetElapsedTime(previousFailure) < ReconnectDelay)
                 {
                     if (published is not null)
                         Publish(published with { BoostRequested = current.ManualBoost });
@@ -130,28 +135,29 @@ public sealed class CoolerController : IAsyncDisposable
                     }
 
                     // Apply the configured cooling policy before reading the first sample after a connection.
-                    void ApplyCooling()
+                    bool ApplyCooling()
                     {
                         bool boost = current.ManualBoost || (current.Settings.AutoBoost && thermalWarning);
-                        var cooling = (current.Profile.Cooling, boost);
-                        if (appliedCooling != cooling)
+                        var coolingTarget = (Settings: current.Profile.Cooling, Boost: boost);
+                        if (appliedCooling != coolingTarget)
                         {
-                            device.ApplyCooling(cooling.Cooling, boost);
-                            appliedCooling = cooling;
+                            device.ApplyCooling(coolingTarget.Settings, boost);
+                            appliedCooling = coolingTarget;
                         }
+                        return boost;
                     }
 
                     ApplyCooling();
-                    if (telemetry is null || currentTick != lastTick)
+                    if (telemetry is null || requestedPoll != lastPoll)
                     {
                         telemetry = device.ReadTelemetry();
-                        lastTick = currentTick;
+                        lastPoll = requestedPoll;
                     }
 
                     bool wasWarning = thermalWarning;
                     int threshold = current.Settings.WarningTemperature;
                     thermalWarning = thermalWarning
-                        ? telemetry.Temperature > threshold - 2
+                        ? telemetry.Temperature > threshold - ThermalHysteresisCelsius
                         : telemetry.Temperature > threshold;
 
                     if (!thermalWarning)
@@ -159,10 +165,10 @@ public sealed class CoolerController : IAsyncDisposable
                     else if (!wasWarning && current.Settings.ThermalNotifications)
                         pendingThermalNotification = true;
 
-                    ApplyCooling();
+                    bool effectiveBoost = ApplyCooling();
                     var lighting = current.Profile.Lighting;
                     Rgb? reactiveColor = lighting.Mode == LightingMode.Temperature
-                        ? lighting.AtTemperature(telemetry.Temperature).Scale(lighting.Brightness / 100.0)
+                        ? lighting.ReactiveColorAt(telemetry.Temperature)
                         : null;
                     var lightingTarget = new AppliedLighting(lighting, threshold, reactiveColor);
                     if (appliedLighting != lightingTarget)
@@ -171,8 +177,7 @@ public sealed class CoolerController : IAsyncDisposable
                         appliedLighting = lightingTarget;
                     }
 
-                    failedAt = null;
-                    bool effectiveBoost = appliedCooling!.Value.Boost;
+                    lastFailureTimestamp = null;
                     if (pendingThermalNotification)
                     {
                         pendingThermalNotification = false;
@@ -191,7 +196,7 @@ public sealed class CoolerController : IAsyncDisposable
                         ThermalLimitCrossed?.Invoke(telemetry.Temperature);
                     }
                     Disconnect();
-                    failedAt = Stopwatch.GetTimestamp();
+                    lastFailureTimestamp = Stopwatch.GetTimestamp();
                     Publish(ControllerState.Offline(current.Settings.UseSimulator, current.ManualBoost, error.Message));
                 }
             }
@@ -200,7 +205,7 @@ public sealed class CoolerController : IAsyncDisposable
         finally
         {
             Disconnect();
-            try { await timer; }
+            try { await polling; }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         }
     }

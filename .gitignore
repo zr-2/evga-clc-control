@@ -1,5 +1,14 @@
 **/bin/
 **/obj/
+**/TestResults/
 .vs/
+*.suo
 *.user
-artifacts/
+*.userosscache
+
+# Local builds, security review files, and signing credentials
+/artifacts/
+*.log
+*.pfx
+*.p12
+.env

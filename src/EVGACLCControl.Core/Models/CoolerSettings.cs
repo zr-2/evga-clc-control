@@ -46,6 +46,8 @@ public sealed record LightingSettings
             (temperature - WarmTemperature) / (CriticalTemperature - WarmTemperature));
     }
 
+    internal Rgb ReactiveColorAt(double temperature) => AtTemperature(temperature).Scale(Brightness / 100.0);
+
     public bool IsValid() => Enum.IsDefined(Mode) && Brightness is >= 0 and <= 100
         && RainbowSpeed is >= 1 and <= 6 && SecondsPerColor is >= 1 and <= 255
         && CoolTemperature >= 20 && CoolTemperature < WarmTemperature

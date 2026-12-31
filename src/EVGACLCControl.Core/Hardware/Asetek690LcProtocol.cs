@@ -22,9 +22,18 @@ public static class Asetek690LcProtocol
     private const byte PumpPwm = 0x13;
     private const byte Status = 0x14;
     private const byte Spectrum = 0x23;
+
     private const int PumpMinimumCode = 0x32;
     // liquidctl maps 50–100% to levels 0–17. The full-speed wire code is 0x43.
     private const int PumpLevels = 17;
+    private const double PumpDutyRange = 100 - CoolingSettings.MinPumpDuty;
+
+    private const int FanRpmOffset = 0;
+    private const int PumpRpmOffset = 8;
+    private const int TemperatureWholeOffset = 10;
+    private const int TemperatureTenthsOffset = 14;
+    private const int FirmwareOffset = 23;
+    private const int FirmwareLength = 4;
 
     public static byte[] Initialize() => Configure(default, default, new(255, 0, 0), 45, 0, true, false, true);
     public static byte[] StatusRequest() => [Status, 0, 0, 0];
@@ -39,8 +48,10 @@ public static class Asetek690LcProtocol
     public static byte[] SetFixedFan(int duty)
     {
         int clamped = Math.Clamp(duty, 0, 100);
-        return EncodeFanCurve([new(0, clamped), new(59, clamped),
-            new(60, 100), new(60, 100), new(60, 100), new(60, 100)]);
+        const int limit = CoolingSettings.MaxCurveTemperature;
+        // Represent fixed duty as a flat curve with the same full-speed endpoint as a custom curve.
+        var maximum = new CurvePoint(limit, 100);
+        return EncodeFanCurve([new(0, clamped), new(limit - 1, clamped), maximum, maximum, maximum, maximum]);
     }
 
     private static byte[] EncodeFanCurve(ReadOnlySpan<CurvePoint> curve)
@@ -56,10 +67,13 @@ public static class Asetek690LcProtocol
     }
 
     private static int PumpLevel(int duty) =>
-        (int)Math.Round((Math.Clamp(duty, CoolingSettings.MinPumpDuty, 100) - 50) * PumpLevels / 50.0);
+        (int)Math.Round((Math.Clamp(duty, CoolingSettings.MinPumpDuty, 100) - CoolingSettings.MinPumpDuty)
+            * PumpLevels / PumpDutyRange);
 
     public static byte[] SetPump(int duty) => [PumpPwm, (byte)(PumpMinimumCode + PumpLevel(duty))];
-    public static int EffectivePumpDuty(int duty) => (int)Math.Round(50 + PumpLevel(duty) * 50.0 / PumpLevels);
+
+    public static int EffectivePumpDuty(int duty) =>
+        (int)Math.Round(CoolingSettings.MinPumpDuty + PumpLevel(duty) * PumpDutyRange / PumpLevels);
 
     public static byte[][] SetLighting(LightingSettings lighting, int warningTemperature, double? temperature)
     {
@@ -83,7 +97,7 @@ public static class Asetek690LcProtocol
                     lighting.DualColor ? lighting.Secondary.Scale(brightness) : default,
                     alert, threshold, lighting.SecondsPerColor, true, true, true), disableSpectrum],
             LightingMode.Temperature =>
-                [Configure(lighting.AtTemperature(temperature ?? lighting.CoolTemperature).Scale(brightness),
+                [Configure(lighting.ReactiveColorAt(temperature ?? lighting.CoolTemperature),
                     default, alert, threshold, 0, true, false, false), disableSpectrum],
             _ =>
                 [Configure(lighting.Primary.Scale(brightness), default, alert, threshold, 0, true, false, true),
@@ -99,12 +113,15 @@ public static class Asetek690LcProtocol
 
     public static CoolerTelemetry ParseStatus(ReadOnlySpan<byte> packet, DateTimeOffset timestamp)
     {
-        if (packet.Length < 27 || packet[14] > 9 || packet[10] > 100)
+        if (packet.Length < FirmwareOffset + FirmwareLength
+            || packet[TemperatureTenthsOffset] > 9 || packet[TemperatureWholeOffset] > 100)
             throw new InvalidDataException($"The cooler returned an invalid telemetry packet ({packet.Length} bytes).");
 
-        return new(timestamp, packet[10] + packet[14] / 10.0,
-            BinaryPrimitives.ReadUInt16BigEndian(packet),
-            BinaryPrimitives.ReadUInt16BigEndian(packet[8..]),
-            $"{packet[23]}.{packet[24]}.{packet[25]}.{packet[26]}");
+        double temperature = packet[TemperatureWholeOffset] + packet[TemperatureTenthsOffset] / 10.0;
+        int fanRpm = BinaryPrimitives.ReadUInt16BigEndian(packet[FanRpmOffset..]);
+        int pumpRpm = BinaryPrimitives.ReadUInt16BigEndian(packet[PumpRpmOffset..]);
+        var firmware = packet.Slice(FirmwareOffset, FirmwareLength);
+        return new(timestamp, temperature, fanRpm, pumpRpm,
+            $"{firmware[0]}.{firmware[1]}.{firmware[2]}.{firmware[3]}");
     }
 }
